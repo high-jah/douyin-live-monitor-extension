@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Douyin Live Monitor",
+  "description": "录制抖音直播标签页，并保存直播间可见评论、弹幕、在线人数和打赏信息。",
+  "version": "0.1.0",
+  "permissions": [
+    "activeTab",
+    "desktopCapture",
+    "downloads",
+    "offscreen",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "tabCapture",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.douyin.com/*",
+    "*://live.douyin.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "抖音直播监控"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  }
+}

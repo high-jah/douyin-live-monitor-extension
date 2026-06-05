@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>抖音直播监控</title>
+    <link rel="stylesheet" href="src/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div>
+          <h1 id="liveTitle">抖音直播监控</h1>
+          <p id="liveAuthor">主播未识别</p>
+          <p id="roomStatus">等待连接直播页</p>
+        </div>
+        <span id="recordBadge" class="badge">未录制</span>
+      </header>
+
+      <section class="controls">
+        <button id="startRecordBtn" class="primary">开始录制</button>
+        <button id="stopRecordBtn">停止录制</button>
+        <button id="refreshBtn">刷新采集</button>
+      </section>
+
+      <section class="room-filter">
+        <label for="roomSelect">房间号</label>
+        <select id="roomSelect"></select>
+      </section>
+
+      <section class="stats" id="stats"></section>
+
+      <section class="export">
+        <button id="exportJsonBtn">导出 JSON</button>
+        <button id="exportCsvBtn">导出 CSV</button>
+        <button id="exportOnlineBtn">导出在线</button>
+        <button id="clearBtn" class="danger">清空数据</button>
+      </section>
+
+      <section class="feed">
+        <div class="feed-head">
+          <h2>最新事件</h2>
+          <span id="matchCount">0 条</span>
+        </div>
+        <input id="searchInput" class="search" type="search" placeholder="检索评论、弹幕、礼物文本">
+        <div id="eventList" class="event-list"></div>
+      </section>
+    </main>
+    <script src="src/popup.js"></script>
+  </body>
+</html>
