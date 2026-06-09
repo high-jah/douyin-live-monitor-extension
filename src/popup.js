@@ -49,6 +49,7 @@ function bindEvents() {
   document.getElementById("exportJsonBtn").addEventListener("click", exportJson);
   document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
   document.getElementById("exportOnlineBtn").addEventListener("click", exportOnlineCsv);
+  document.getElementById("exportGiftBtn").addEventListener("click", exportGiftCsv);
   document.getElementById("clearBtn").addEventListener("click", clearEvents);
 }
 
@@ -94,7 +95,7 @@ function renderStats() {
     <div><span>评论/弹幕</span><strong>${counts.comment || 0}</strong></div>
     <div><span>礼物/打赏</span><strong>${counts.gift || 0}</strong></div>
     <div><span>当前在线</span><strong>${escapeHtml(formatOnline(snapshot) || "未捕获")}</strong></div>
-    <div><span>打赏概览</span><strong>${escapeHtml(snapshot?.giftText || "未捕获")}</strong></div>
+    <div><span>最新打赏</span><strong>${escapeHtml(formatLatestGift() || "未捕获")}</strong></div>
   `;
 }
 
@@ -205,6 +206,7 @@ function exportJson() {
     selectedRoomId: state.selectedRoomId,
     snapshot: selectedSnapshot(),
     snapshots: selectedSnapshots(),
+    gifts: selectedGifts(),
     events: selectedEvents(),
     exportedAt: new Date().toISOString()
   };
@@ -213,7 +215,7 @@ function exportJson() {
 
 function exportCsv() {
   const eventRows = [
-    ["roomId", "capturedAt", "type", "user", "text", "amount", "rawText", "url"],
+    ["roomId", "capturedAt", "type", "user", "text", "amount", "giftName", "giftCount", "giftValue", "rawText", "url"],
     ...selectedEvents().map((event) => [
       event.roomId || "",
       event.capturedAt || "",
@@ -221,6 +223,9 @@ function exportCsv() {
       event.user || "",
       event.text || "",
       event.amount || "",
+      event.giftName || "",
+      event.giftCount || "",
+      event.giftValue || "",
       event.rawText || "",
       event.url || ""
     ])
@@ -260,6 +265,27 @@ function exportOnlineCsv() {
   downloadText(`douyin-live-online-${dateStamp()}.csv`, csv, "text/csv;charset=utf-8");
 }
 
+function exportGiftCsv() {
+  const rows = [
+    ["roomId", "capturedAt", "user", "giftName", "giftCount", "giftValue", "amount", "rawText", "title", "author", "url"],
+    ...selectedGifts().map((event) => [
+      event.roomId || "",
+      event.capturedAt || "",
+      event.user || "",
+      event.giftName || "",
+      event.giftCount || "",
+      event.giftValue || "",
+      event.amount || "",
+      event.rawText || "",
+      event.roomTitle || "",
+      event.author || "",
+      event.url || ""
+    ])
+  ];
+  const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+  downloadText(`douyin-live-gifts-${dateStamp()}.csv`, csv, "text/csv;charset=utf-8");
+}
+
 async function clearEvents() {
   if (!confirm("确定清空已采集的直播数据吗？")) return;
   const response = await chrome.runtime.sendMessage({ type: "CLEAR_EVENTS" });
@@ -272,6 +298,10 @@ function selectedEvents() {
     : state.eventsByRoom[state.selectedRoomId] || [];
 
   return [...events].sort((a, b) => new Date(b.capturedAt || 0) - new Date(a.capturedAt || 0));
+}
+
+function selectedGifts() {
+  return selectedEvents().filter((event) => event.type === "gift");
 }
 
 function selectedSnapshots() {
@@ -325,6 +355,20 @@ function formatOnline(snapshot) {
   if (!snapshot) return "";
   if (typeof snapshot.onlineValue === "number") return `${snapshot.onlineValue.toLocaleString("zh-CN")} 人`;
   return snapshot.onlineText || "";
+}
+
+function formatLatestGift() {
+  const latest = selectedGifts()[0];
+  if (latest) {
+    const parts = [
+      latest.user,
+      latest.giftName || latest.text || latest.rawText,
+      latest.giftCount ? `x${latest.giftCount}` : "",
+      latest.giftValue || latest.amount
+    ].filter(Boolean);
+    return parts.join(" ");
+  }
+  return selectedSnapshot()?.giftText || "";
 }
 
 function downloadText(filename, text, type) {
@@ -545,6 +589,20 @@ function probeDouyinLivePage() {
     const match = text.match(/(?:x|×|\*)\s*(\d+)|(\d+(?:\.\d+)?)\s*(?:音浪|抖币|元)/i);
     return match ? clean(match[1] || match[2]) : "";
   };
+  const extractGiftDetail = (text) => {
+    const normalized = clean(text);
+    const userMatch = normalized.match(/^(.{1,40}?)(?:送出|赠送|打赏|送了|给主播送)/);
+    const giftMatch = normalized.match(/(?:送出|赠送|送了|给主播送)\s*([^x×*\d，,。:：]{1,30})/);
+    const countMatch = normalized.match(/(?:x|×|\*)\s*(\d+)|(\d+)\s*(?:个|份|组|朵|辆|架|颗|枚)/i);
+    const valueMatch = normalized.match(/(\d+(?:\.\d+)?)\s*(音浪|抖币|元)/);
+
+    return {
+      user: clean(userMatch?.[1] || ""),
+      giftName: clean(giftMatch?.[1] || ""),
+      giftCount: clean(countMatch?.[1] || countMatch?.[2] || ""),
+      giftValue: valueMatch ? `${valueMatch[1]}${valueMatch[2]}` : ""
+    };
+  };
 
   const bodyText = clean(document.body?.innerText || "");
   const smallTexts = getSmallVisibleTexts();
@@ -600,15 +658,20 @@ function probeDouyinLivePage() {
     },
     events: eventTexts.map((rawText) => {
       const parts = rawText.split(/[:：]/);
+      const type = classify(rawText);
+      const giftDetail = type === "gift" ? extractGiftDetail(rawText) : {};
       return {
         roomId,
         roomTitle: title,
         author,
-        type: classify(rawText),
+        type,
         rawText,
         text: parts.length > 1 ? clean(parts.slice(1).join(":")) : rawText,
-        user: parts.length > 1 ? clean(parts[0]).slice(0, 60) : "",
+        user: giftDetail.user || (parts.length > 1 ? clean(parts[0]).slice(0, 60) : ""),
         amount: extractAmount(rawText),
+        giftName: giftDetail.giftName || "",
+        giftCount: giftDetail.giftCount || "",
+        giftValue: giftDetail.giftValue || "",
         capturedAt: new Date().toISOString()
       };
     })
